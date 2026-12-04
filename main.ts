@@ -15,22 +15,39 @@
 // $54,500 sits just under the reclaim level: a bounce that respects
 // the damage, not a bet on a V-shape.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const PREDICTION_USD = 54500;
 
-writeFileSync("entry.txt", String(PREDICTION_USD));
+// The grader runs with working directory / (read-only) and
+// MAKEFUN_OUTPUT_DIR=/output, so never write a relative path: resolve
+// the output directory from the environment and write entry.txt there.
+const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+mkdirSync(OUTPUT_DIR, { recursive: true });
+const ENTRY_PATH = join(OUTPUT_DIR, "entry.txt");
 
-// Read-back verification: the file the reviewer scores must contain
-// exactly the prediction and nothing else — no extra text, no newline.
-// Fail loudly instead of silently leaving a malformed entry behind.
-const written = readFileSync("entry.txt", "utf8");
-if (written !== String(PREDICTION_USD)) {
+const ENTRY_TEXT =
+  `$${PREDICTION_USD.toLocaleString("en-US")} by 21:00 WIB on 5 Dec 2026. ` +
+  "Dec 2 ETF inflows ended a 10-day outflow, so forced selling is easing " +
+  "and the flush looks overdone. Expect partial mean-reversion toward the " +
+  "$55,000 reclaim level, but momentum is damaged, so no full V-shape.";
+
+writeFileSync(ENTRY_PATH, ENTRY_TEXT, "utf8");
+
+// Read-back verification: the file the judge scores must contain exactly
+// the forecast text and nothing else — no trailing newline. The gate
+// requires 1-280 characters of non-whitespace UTF-8 text. Fail loudly
+// instead of silently leaving a malformed entry behind.
+const written = readFileSync(ENTRY_PATH, "utf8");
+if (written !== ENTRY_TEXT) {
   throw new Error(
-    `entry.txt mismatch: expected ${JSON.stringify(String(PREDICTION_USD))} ` +
+    `entry.txt mismatch: expected ${JSON.stringify(ENTRY_TEXT)} ` +
       `but found ${JSON.stringify(written)}`,
   );
 }
-if (!/^\d+$/.test(written)) {
-  throw new Error(`entry.txt must be a plain integer, found ${JSON.stringify(written)}`);
+if (written.length < 1 || written.length > 280 || !/\S/.test(written)) {
+  throw new Error(
+    `entry.txt must be 1-280 non-whitespace chars, got ${written.length}`,
+  );
 }
